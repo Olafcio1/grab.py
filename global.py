@@ -7,66 +7,100 @@ def Ignore(func: Function) -> Function:
   func.__Grab_ignore__ = True
   return func
 
-def Grab(*, repository: str, commit: str) -> Annotation:
+def Grab(**kwargs) -> Annotation:
+  if (
+    not ('repository' in kwargs and 'commit' in kwargs) and
+    not ('pip' in kwargs)
+  ):
+    raise TypeError("Grab(...) has 2 overloads:\n - @Grab(repository = '...', commit = '...')\n - @Grab(pip = '...')\nYou provided keyword arguments: %r" % kwargs)
+
   def gen(func: Function) -> Function:
-    nonlocal repository, commit
+    nonlocal kwargs
 
     installed = False
 
-    def install():
-      nonlocal repository, commit
+    if 'repository' in kwargs:
+      repository = kwargs['repository']
+      commit = kwargs['commit']
 
-      # importing deferred as they may break in global site
-      import os
-      import sys
+      def install():
+        nonlocal repository, commit
 
-      from io import BytesIO
-      from zipfile import ZipFile
-      from urllib.request import urlopen
+        # importing deferred as they may break in global site
+        import os
+        import sys
 
-      modules = os.path.abspath(".venv/modules")
-      if modules not in sys.path:
-        sys.path.insert(2, modules)
+        from io import BytesIO
+        from zipfile import ZipFile
+        from urllib.request import urlopen
 
-      module = repository.split("/")[-1].replace("/", ".")
-      dest = modules + "/" + module
+        modules = os.path.abspath(".venv/modules")
+        if modules not in sys.path:
+          sys.path.insert(2, modules)
 
-      if not os.path.isdir(dest):
-        os.makedirs(dest)
+        module = repository.split("/")[-1].replace("/", ".")
+        dest = modules + "/" + module
 
-        http_response = urlopen(f"https://github.com/{repository}/archive/%s.zip" % commit)
+        if not os.path.isdir(dest):
+          os.makedirs(dest)
 
-        with ZipFile(BytesIO(http_response.read())) as zipfile:
-          for file in zipfile.infolist():
-            if '/' in file.filename:
-              file.filename = file.filename.partition("/")[2]
+          http_response = urlopen(f"https://github.com/{repository}/archive/%s.zip" % commit)
 
-              if file.filename:
-                zipfile.extract(file, path=dest)
+          with ZipFile(BytesIO(http_response.read())) as zipfile:
+            for file in zipfile.infolist():
+              if '/' in file.filename:
+                file.filename = file.filename.partition("/")[2]
 
-        grabsetup = dest + "/__grab__.py"
-        if os.path.isfile(grabsetup):
-          with open(grabsetup) as f:
-            script = f.read()
+                if file.filename:
+                  zipfile.extract(file, path=dest)
 
-          store = {}
-          exec(compile(script, grabsetup, 'exec'), {}, store)
+          grabsetup = dest + "/__grab__.py"
+          if os.path.isfile(grabsetup):
+            with open(grabsetup) as f:
+              script = f.read()
 
-          if "__module__" not in store:
-            print(f"[Grab] [!] Module '{module}' contains __grab__.py file, doesn't declare __module__'")
-          elif not isinstance(store['__module__'], dict) or 'name' not in store['__module__']:
-            print(f"[Grab] [!] Module '{module}' contains __grab__.py file, has corrupted __module__'")
-          else:
-            module = store['__module__']['name']
+            store = {}
+            exec(compile(script, grabsetup, 'exec'), {}, store)
 
-          if os.name == 'nt':
-            import subprocess
-            # 'C:\\Windows\\System32\cmd.exe', '/c', 
-            subprocess.run(['mklink', '/J', (modules + "/" + module).replace("/", "\\"), dest.replace("/", "\\")], shell=True, stdout=subprocess.DEVNULL)
-          else:
-            os.link(dest, modules + "/" + module)
+            if "__module__" not in store:
+              print(f"[Grab] [!] Module '{module}' contains __grab__.py file, doesn't declare __module__'")
+            elif not isinstance(store['__module__'], dict) or 'name' not in store['__module__']:
+              print(f"[Grab] [!] Module '{module}' contains __grab__.py file, has corrupted __module__'")
+            else:
+              module = store['__module__']['name']
 
-        print(f"[Grab] Provided module '{module}'")
+            if os.name == 'nt':
+              import subprocess
+              # 'C:\\Windows\\System32\cmd.exe', '/c', 
+              subprocess.run(['mklink', '/J', (modules + "/" + module).replace("/", "\\"), dest.replace("/", "\\")], shell=True, stdout=subprocess.DEVNULL)
+            else:
+              os.link(dest, modules + "/" + module)
+
+          print(f"[Grab] Provided module '{module}'")
+
+    else:
+      pip = kwargs['pip']
+
+      def install():
+        nonlocal pip
+
+        import subprocess
+        import sys
+        import os
+
+        text = subprocess.run([sys.executable, "-m", "pip", "install", "--user", pip, "--ignore-installed", "--no-input"], env={
+          **os.environ,
+          "PYTHONUSERBASE": "venv"
+        }, stdout=subprocess.PIPE, text=True).stdout
+
+        if f"Succesfully installed {pip}" in text:
+          print(f"[Grab] Provided module '{module}'")
+
+        sitePackages = "venv\\site-packages\\" + sys.prefix.rpartition("\\")[2].rpartition("/")[2]
+        sitePackages = os.path.abspath(sitePackages)
+
+        if sitePackages not in sys.path:
+          sys.path.insert(2, sitePackages)
 
     if func.__name__ == 'install' and not hasattr(func, '__Grab_ignore__'):
       install()
@@ -74,7 +108,6 @@ def Grab(*, repository: str, commit: str) -> Annotation:
 
     def wrap(*args, **kwargs):
       nonlocal func, installed
-      nonlocal repository, commit
 
       if not installed:
         installed = True
