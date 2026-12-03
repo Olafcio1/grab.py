@@ -3,9 +3,15 @@ import sys
 import subprocess
 import importlib.util
 
+def ask(text):
+  if "-auto" in sys.argv:
+    return True
+  else:
+    return input(text).startswith('y')
+
 if importlib.util.find_spec('colorama') is None:
   try:
-    if not input("[!] grab.py requires 'colorama' (from pip). Install (y/n)? ").startswith('y'):
+    if not ask("[!] grab.py requires 'colorama' (from pip). Install (y/n)? "):
       raise Exception()
   except:
     print("\nAborting.")
@@ -18,23 +24,26 @@ import colorama
 
 colorama.just_fix_windows_console()
 
-print("---------------------------------------------------------------------")
-print("Grab.py is a dependency management tool for Python."                        )
-print("To use it, installation is required. This will modify your Python stdlib.")
-print("Do you want to install (y/n)? "                                                                      )
-print("---------------------------------------------------------------------")
+if "-auto" not in sys.argv:
+  print("---------------------------------------------------------------------")
+  print("Grab.py is a dependency management tool for Python."                        )
+  print("To use it, installation is required. This will modify your Python stdlib.")
+  print("Do you want to install (y/n)? "                                                                      )
+  print("---------------------------------------------------------------------")
 
-CSI =  "\x1b["
+  CSI =  "\x1b["
 
-print(f"{CSI}2F",   end='')  # move 2 lines up
-print(f"{CSI}31G", end='')  # move 10 right
+  print(f"{CSI}2F",   end='')  # move 2 lines up
+  print(f"{CSI}31G", end='')  # move 10 right
 
-try:
-  if not input().startswith('y'):
-    raise Exception()
-except:
-  print("\n\nAborting.")
-  sys.exit(1)
+  try:
+    if not input().startswith('y'):
+      raise Exception()
+  except:
+    print("\n\nAborting.")
+    sys.exit(1)
+else:
+  print("Running auto installation")
 
 print()
 print("--- patching stdlib ---")
