@@ -11,7 +11,8 @@ if importlib.util.find_spec('colorama') is None:
     print("\nAborting.")
     sys.exit(1)
 
-  subprocess.run([sys.executable, "-m", "pip", "--no-input", "--no-color", "--no-clean", "install", "colorama"], stdout=subprocess.DEVNULL)
+  if "no such option" in subprocess.run([sys.executable, "-m", "pip", "--no-input", "--no-color", "--no-clean", "install", "colorama"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True).stderr:
+    subprocess.run([sys.executable, "-m", "pip", "--no-input", "--no-color", "install", "colorama"], stdout=subprocess.DEVNULL)
 
 import colorama
 
