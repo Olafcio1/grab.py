@@ -3,6 +3,25 @@ from typing import Callable, TypeVar
 Function = TypeVar('T', bound=Callable)
 Annotation = Callable[[Function], Function]
 
+piplist = None
+
+def get_pip_list():
+  global piplist
+  if piplist is not None:
+    return piplist
+
+  import subprocess
+  import sys
+  import os
+
+  lines = subprocess.run([sys.executable, "-m", "pip", "--disable-pip-version-check", "freeze"], stdout=subprocess.PIPE, text=True, env={
+    **os.environ,
+    "PYTHONUSERBASE": "venv"
+  }).stdout.splitlines()
+
+  piplist = [line.split("==")[0].split(" @")[0] for line in lines]
+  return piplist
+
 def Ignore(func: Function) -> Function:
   func.__Grab_ignore__ = True
   return func
@@ -84,11 +103,16 @@ def Grab(**kwargs) -> Annotation:
       def install():
         nonlocal pip
 
+        array = get_pip_list()
+
+        if pip in array:  return
+        else:             array.append(pip)
+
         import subprocess
         import sys
         import os
 
-        text = subprocess.run([sys.executable, "-m", "pip", "install", "--user", pip, "--ignore-installed", "--no-input"], env={
+        text = subprocess.run([sys.executable, "-m", "pip", "--disable-pip-version-check", "install", "--user", pip, "--ignore-installed", "--no-input", "--no-warn-script-location"], env={
           **os.environ,
           "PYTHONUSERBASE": "venv"
         }, stdout=subprocess.PIPE, text=True).stdout
