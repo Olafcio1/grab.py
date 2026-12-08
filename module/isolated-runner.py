@@ -58,7 +58,15 @@ appendPath(sitePackages)
 
 del sys.path[0]   # site-packages\\grab
 
-runpy.run_path(sys.argv[1], run_name='__main__')
+if sys.argv[1] == "-c":
+  command = sys.argv[2]
+
+  del sys.argv[2]
+  del sys.argv[0]
+
+  exec(command)
+else:
+  runpy.run_path(sys.argv[1], run_name='__main__')
 
 
 #== Leaving it here just in case, but now that I solved the issue by 'del sys.path[0]'
