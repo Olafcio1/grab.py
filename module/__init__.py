@@ -1,9 +1,28 @@
 from typing import Callable, TypeVar
 
+__all__ = ("Function", "Annotation", "is_debug", "DEBUG", "get_pip_list", "get_module_name", "shell", "Grab", "Ignore", "copy_to_venv", "copy_self_to_venv",)
+
 Function = TypeVar('T', bound=Callable)
 Annotation = Callable[[Function], Function]
 
 piplist = None
+
+DEBUG = False
+_debug_inited = False
+
+def is_debug():
+  global DEBUG, _debug_inited
+
+  if not _debug_inited:
+    if not DEBUG:
+      import sys
+      import os
+
+      DEBUG = ("--grab-debug" in sys.argv) or (os.environ.get("GRABDEBUG", "") != "")
+
+    _debug_inited = True
+
+  return DEBUG
 
 def get_pip_list():
   global piplist
@@ -112,10 +131,13 @@ def Grab(**kwargs) -> Annotation:
         import sys
         import os
 
+        if is_debug():
+          print( "Installing: " + pip )
+
         text = subprocess.run([sys.executable, "-m", "pip", "--disable-pip-version-check", "install", "--user", pip, "--ignore-installed", "--no-input", "--no-warn-script-location"], env={
           **os.environ,
           "PYTHONUSERBASE": "venv"
-        }, stdout=subprocess.PIPE, text=True).stdout
+        }, stdout=subprocess.STDOUT if DEBUG else subprocess.PIPE, text=True).stdout
 
         if f"Succesfully installed {pip}" in text:
           print(f"[Grab] Provided module '{module}'")
@@ -197,3 +219,25 @@ def shell(globals: dict[str, Any]) -> None:
 
       print(exc[0], end='')
       print("".join(exc[2:]), end='')
+
+def copy_to_venv(module_name: str, *, output: str = 'venv/modules'):
+  import importlib.util
+  import shutil
+  import os
+
+  module = importlib.util.find_spec(module_name)
+  if module is None:
+    raise Exception("Module '%s' not found; cannot copy to venv" % module_name)
+
+  for path in module.submodule_search_locations[::-1]:
+    shutil.copytree(path, output + '/' + module_name + '/', dirs_exist_ok=True)
+  else:
+    os.makedirs(output, exist_ok=True)
+
+    shutil.copy(module.origin, output + '/' + os.path.basename(module.origin))
+
+def copy_self_to_venv(output: str = 'venv/isolated'):
+  import shutil
+  import os
+
+  shutil.copytree(os.path.dirname(__file__), output + '/grab', dirs_exist_ok=True)

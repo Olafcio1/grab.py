@@ -50,15 +50,18 @@ print("--- patching stdlib ---")
 
 #region installation
 import site
+import shutil
 
-with open(os.path.dirname(__file__) + "/global.py", "rb") as f:
-  addition = f.read()
+site_folder = site.getsitepackages()[-1]
+legacy_path = site_folder + "/grab.py"
 
-with open(site.getsitepackages()[-1] + "/grab.py", "wb") as f:
-  f.write(addition)
+if os.path.isfile(legacy_path):
+  os.rename(legacy_path, site_folder + "/-legacy-grab-.py")
+
+shutil.copytree('module', site_folder + "/grab", dirs_exist_ok=True)
 
 try:
-  with open(site.getsitepackages()[-1] + "/sitecustomize.py", "rb") as f:
+  with open(site_folder + "/sitecustomize.py", "rb") as f:
     content = f.read()
 except FileNotFoundError:
   content = b""
@@ -69,7 +72,7 @@ if sep in content:
   seploc = content.index(sep)
   content = content[:seploc].rstrip() + content[seploc + len(sep):].partition(b"\n")[2]
 
-with open(site.getsitepackages()[-1] + "/sitecustomize.py", "wb") as f:
+with open(site_folder + "/sitecustomize.py", "wb") as f:
   f.write(content)
   f.write(b"\n")
   f.write(sep)
